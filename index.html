@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Garias - Invasores</title>
+    <style>
+        body { background: #000; color: #fff; font-family: sans-serif; text-align: center; margin: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; }
+        canvas { border: 2px solid #4a90e2; background: #050505; max-width: 95vw; }
+        .ui { margin-bottom: 10px; font-size: 20px; color: #4a90e2; }
+        .msg { color: #f1c40f; font-size: 14px; margin-top: 5px; }
+    </style>
+</head>
+<body>
+
+    <div class="ui">Invasores Destruídos: <span id="score">0</span></div>
+    <canvas id="spaceCanvas" width="400" height="500"></canvas>
+    <div class="msg">A/D para mover | Espaço para Atirar</div>
+
+    <script>
+        const canvas = document.getElementById("spaceCanvas");
+        const ctx = canvas.getContext("2d");
+
+        let score = 0;
+        let gameActive = true;
+
+        const player = { x: 180, y: 460, w: 40, h: 20, speed: 5 };
+        let bullets = [];
+        let enemies = [];
+        let enemyDirection = 1;
+        let enemySpeed = 1;
+
+        // Som
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSfx(f, t, d) {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = t; o.frequency.value = f;
+            g.gain.setValueAtTime(0.05, audioCtx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + d);
+            o.connect(g); g.connect(audioCtx.destination);
+            o.start(); o.stop(audioCtx.currentTime + d);
+        }
+
+        function initEnemies() {
+            enemies = [];
+            for (let row = 0; row < 4; row++) {
+                for (let col = 0; col < 6; col++) {
+                    enemies.push({ x: col * 50 + 50, y: row * 40 + 50, w: 30, h: 20 });
+                }
+            }
+        }
+
+        let keys = {};
+        window.addEventListener("keydown", e => keys[e.code] = true);
+        window.addEventListener("keyup", e => keys[e.code] = false);
+        window.addEventListener("keydown", e => { if(e.code === "Space") shoot(); });
+        canvas.addEventListener("mousedown", shoot);
+
+        function shoot() {
+            if(!gameActive) { resetGame(); return; }
+            bullets.push({ x: player.x + player.w/2 - 2, y: player.y, w: 4, h: 10 });
+            playSfx(600, 'triangle', 0.1);
+        }
+
+        function update() {
+            if (!gameActive) return;
+
+            if (keys["ArrowLeft"] || keys["KeyA"]) player.x -= player.speed;
+            if (keys["ArrowRight"] || keys["KeyD"]) player.x += player.speed;
+            player.x = Math.max(0, Math.min(canvas.width - player.w, player.x));
+
+            bullets.forEach((b, i) => {
+                b.y -= 7;
+                if (b.y < 0) bullets.splice(i, 1);
+            });
+
+            let edgeReached = false;
+            enemies.forEach(e => {
+                e.x += enemyDirection * enemySpeed;
+                if (e.x + e.w > canvas.width || e.x < 0) edgeReached = true;
+
+                // Colisão Bullet x Enemy
+                bullets.forEach((b, bi) => {
+                    if (b.x < e.x + e.w && b.x + b.w > e.x && b.y < e.y + e.h && b.y + b.h > e.y) {
+                        enemies.splice(enemies.indexOf(e), 1);
+                        bullets.splice(bi, 1);
+                        score += 10;
+                        document.getElementById("score").innerText = score;
+                        playSfx(150, 'sawtooth', 0.1);
+                    }
+                });
+
+                if (e.y + e.h > player.y) gameActive = false;
+            });
+
+            if (edgeReached) {
+                enemyDirection *= -1;
+                enemies.forEach(e => e.y += 10);
+                enemySpeed += 0.1;
+            }
+
+            if (enemies.length === 0) {
+                enemySpeed += 0.5;
+                initEnemies();
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Player
+            ctx.fillStyle = "#4a90e2";
+            ctx.fillRect(player.x, player.y, player.w, player.h);
+
+            // Bullets
+            ctx.fillStyle = "#f1c40f";
+            bullets.forEach(b => ctx.fillRect(b.x, b.y, b.w, b.h));
+
+            // Enemies
+            ctx.fillStyle = "#e74c3c";
+            enemies.forEach(e => ctx.fillRect(e.x, e.y, e.w, e.h));
+
+            if (!gameActive) {
+                ctx.fillStyle = "white";
+                ctx.font = "30px sans-serif";
+                ctx.fillText("GAME OVER", 110, 250);
+                ctx.font = "15px sans-serif";
+                ctx.fillText("Clique para Reiniciar", 130, 280);
+            }
+
+            update();
+            requestAnimationFrame(draw);
+        }
+
+        function resetGame() {
+            score = 0;
+            document.getElementById("score").innerText = score;
+            player.x = 180;
+            bullets = [];
+            enemySpeed = 1;
+            initEnemies();
+            gameActive = true;
+        }
+
+        initEnemies();
+        draw();
+    </script>
+</body>
+</html>
